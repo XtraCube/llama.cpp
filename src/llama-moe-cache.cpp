@@ -9,6 +9,7 @@
 
 #include <algorithm>
 #include <array>
+#include <chrono>
 #include <cmath>
 #include <cstdio>
 #include <cstdlib>
@@ -395,6 +396,12 @@ struct llama_moe_cache::impl {
     std::vector<int32_t> ids;
     std::vector<moe_cache_lru::fill> fills;
     std::vector<moe_cache_lru::fill> cpu;
+
+    // fork: decode critical-path timing, see copy()
+    uint64_t t_wait_ns = 0;
+    uint64_t t_plan_ns = 0;
+    uint64_t t_copy_ns = 0;
+    uint64_t n_timed   = 0;
 
     float    cpu_share = 0.0f;
     uint32_t cpu_share_q = 0; // cpu_share in 1/65536, integer so that a simulator can reproduce the rounding
@@ -903,8 +910,11 @@ struct llama_moe_cache::impl {
         const int64_t n_tokens = ggml_nelements(sel)/n_used;
 
         ids.resize(ggml_nelements(sel));
+        // fork: time the decode critical path: wait = router + D2H + stream sync
+        const auto tt0 = std::chrono::steady_clock::now();
         ggml_backend_tensor_get_async(backend, sel, ids.data(), 0, ggml_nbytes(sel));
         ggml_backend_synchronize(backend);
+        const auto tt1 = std::chrono::steady_clock::now();
 
         if (trace != nullptr) {
             write_trace(il, n_used);
@@ -932,6 +942,8 @@ struct llama_moe_cache::impl {
                 l.cpu_experts.push_back(f.expert);
             }
         }
+
+        const auto tt2 = std::chrono::steady_clock::now();
 
         // upload the missing experts, consecutive experts going to consecutive slots are uploaded together
         size_t bytes = 0;
@@ -966,6 +978,15 @@ struct llama_moe_cache::impl {
 
         // the next copy synchronizes the backend before it changes the slot map again
         ggml_backend_tensor_set_async(backend, dst, l.slot_map->data, 0, ggml_nbytes(l.slot_map));
+
+        const auto tt3 = std::chrono::steady_clock::now();
+        t_wait_ns += std::chrono::duration_cast<std::chrono::nanoseconds>(tt1 - tt0).count();
+        t_plan_ns += std::chrono::duration_cast<std::chrono::nanoseconds>(tt2 - tt1).count();
+        t_copy_ns += std::chrono::duration_cast<std::chrono::nanoseconds>(tt3 - tt2).count();
+        if (++n_timed % 4096 == 0) {
+            LLAMA_LOG_INFO("llama_moe_cache: timing over %llu lookups: wait = %.1f us, plan = %.1f us, upload+copy = %.1f us per lookup\n",
+                (unsigned long long) n_timed, t_wait_ns/1e3/n_timed, t_plan_ns/1e3/n_timed, t_copy_ns/1e3/n_timed);
+        }
 
         return true;
     }
