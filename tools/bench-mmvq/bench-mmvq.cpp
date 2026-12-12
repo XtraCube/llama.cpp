@@ -38,10 +38,16 @@ static const std::vector<bench_case> cases = {
     { "dense_q6_k_lmhead",     GGML_TYPE_Q6_K,   2048, 248320,   0, 0, 1 },
     // DeltaNet fused qkv: hidden 2048 -> 16*128 k + 16*128 q + 32*128 v
     { "dense_q5_k_2048x8192",  GGML_TYPE_Q5_K,   2048,   8192,   0, 0, 1 },
-    // MoE experts, batch 1 decode, 9 of 256 selected
+    // MoE experts, batch 1 decode, 9 of 256 selected, one per quant type to compare kernels
     { "moe_iq4_xs_down_b1",    GGML_TYPE_IQ4_XS,  512,   2048, 256, 9, 1 },
     { "moe_iq4_xs_up_b1",      GGML_TYPE_IQ4_XS, 2048,    512, 256, 9, 1 },
     { "moe_q8_0_down_b1",      GGML_TYPE_Q8_0,    512,   2048, 256, 9, 1 },
+    { "moe_q4_k_down_b1",      GGML_TYPE_Q4_K,    512,   2048, 256, 9, 1 },
+    { "moe_q4_k_up_b1",        GGML_TYPE_Q4_K,   2048,    512, 256, 9, 1 },
+    { "moe_q5_k_down_b1",      GGML_TYPE_Q5_K,    512,   2048, 256, 9, 1 },
+    { "moe_q6_k_down_b1",      GGML_TYPE_Q6_K,    512,   2048, 256, 9, 1 },
+    { "moe_iq4_nl_down_b1",    GGML_TYPE_IQ4_NL,  512,   2048, 256, 9, 1 },
+    { "moe_iq3_s_down_b1",     GGML_TYPE_IQ3_S,   512,   2048, 256, 9, 1 },
     // MTP-style verify, 4 tokens per pass
     { "moe_iq4_xs_down_b4",    GGML_TYPE_IQ4_XS,  512,   2048, 256, 9, 4 },
 };
